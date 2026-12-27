@@ -171,7 +171,7 @@ class Navegador:
         self.pausa = pausa
         self.pedidos = 0
         self.memoria = {}
-        self.parou = ""
+        self.parou = self.parou_em = ""
         self.abridor = urllib.request.build_opener(
             SemRedirecionar, urllib.request.HTTPSHandler(context=ssl.create_default_context())
         )
@@ -212,6 +212,8 @@ class Navegador:
             self.parou = "o site limitou os pedidos, HTTP 429"
         elif r.desafio and agente == AGENTE:
             self.parou = "o site mostrou uma tela de verificação contra robôs"
+        if self.parou:
+            self.parou_em = atual
         self.memoria[guardada] = r
         return r
 
@@ -957,7 +959,7 @@ class Analise:
             self.anotar("coleta-interrompida", "nao_verificado", "Parei a leitura antes do fim",
                         "O resultado cobre só o que foi lido até aqui. Não rode de novo em seguida: espere algumas horas, "
                         "use menos páginas ou peça ao dono do site. Isto não prova que o Google recebe o mesmo bloqueio.",
-                        self.raiz, self.nav.parou)
+                        self.nav.parou_em, self.nav.parou)
         achados = sorted(self.achados.values(), key=lambda a: (NIVEIS.index(a["nivel"]), -len(a["casos"])))
         return {
             "versao": VERSAO,
@@ -965,6 +967,7 @@ class Analise:
             "site": self.raiz,
             "pedidos": self.nav.pedidos,
             "interrompida": self.nav.parou,
+            "interrompida_em": self.nav.parou_em,
             "sitemap": self.sitemap,
             "links_internos": self.links_internos,
             "robos": self.robos,
@@ -977,7 +980,15 @@ class Analise:
 # ---------------------------------------------------------------- relatório
 
 
-def frase_dos_links(li):
+def frase_dos_links(li, lidas, parou):
+    if parou and not li["encontrados"]:
+        # Sem ler as páginas não se sabe se há links: é diferente de não haver.
+        return "Links internos: a leitura parou antes de analisá-los; quantidade desconhecida."
+    if not lidas:
+        return "Links internos: não analisados, porque nenhuma página da amostra foi lida."
+    if parou:
+        return "Links internos, só das %d página(s) lida(s) antes da parada: %d encontrados, %d conferidos (%d quebrados), %d sem resposta, %d não testados." % (
+            lidas, li["encontrados"], li["conferidos"], li["quebrados"], li["sem_resposta"], li["nao_testados"])
     if not li["encontrados"]:
         return "Fora dessas páginas, não havia outros links internos para conferir."
     return "Outros links internos: %d encontrados, %d conferidos (%d quebrados), %d sem resposta, %d não testados." % (
@@ -988,16 +999,18 @@ def relatorio(res, max_casos=5):
     lidas = [p for p in res["paginas"] if not p.get("nao_lida")]
     s = ["# Verificação técnica: %s" % res["site"], ""]
     total = res["sitemap"]["urls"]
+    # A inicial e os links podem estar fora do sitemap: misturar as contas daria "4 de 3".
+    do_mapa = sum(bool(p.get("no_sitemap")) for p in lidas)
     if not total:
         cobertura = " (sem sitemap lido)"
-    elif res["sitemap"].get("nao_lidos"):
-        cobertura = " de pelo menos %d (li só parte dos sitemaps)" % total
     else:
-        cobertura = " de %d no sitemap" % total
+        cobertura = " (%d de %s%d no sitemap, %d fora dele%s)" % (
+            do_mapa, "pelo menos " if res["sitemap"].get("nao_lidos") else "", total, len(lidas) - do_mapa,
+            "; li só parte dos sitemaps" if res["sitemap"].get("nao_lidos") else "")
     cobertura += ". Pedidos ao site: %d" % res["pedidos"]
     s.append("Data: %s. Páginas lidas: %d%s. %s" % (
         res["data"], len(lidas), cobertura,
-        frase_dos_links(res["links_internos"])))
+        frase_dos_links(res["links_internos"], len(lidas), res.get("interrompida"))))
     s.append("")
     conta = {n: sum(a["nivel"] == n for a in res["achados"]) for n in NIVEIS}
     s.append("**%d crítico(s), %d importante(s), %d melhoria(s).** É uma amostra: zero problema aqui não quer dizer que o site inteiro está certo."

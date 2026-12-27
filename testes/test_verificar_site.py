@@ -102,6 +102,29 @@ class Coleta(unittest.TestCase):
         self.assertIn("não consegui verificar", a["llms"]["titulo"])
         self.assertEqual(res["pedidos"], 6)  # inicial (2), robots, sitemap, 404 e a que deu 429: nada depois
 
+    def test_parada_aponta_o_endereco_que_limitou(self):
+        # A página inexistente é a primeira a receber 429: nenhuma página da amostra chega a ser lida.
+        rotas = {"/": h(pagina("Início", "BASE/", '<a href="/a">a</a><a href="/b">b</a>')), "/robots.txt": ROBOTS,
+                 "/sitemap.xml": sitemap("/", "/a"), "*": h("calma", 429)}
+        a, res = achados(rotas)
+        self.assertTrue(res["interrompida_em"].endswith("/pagina-que-nao-existe-teste-seo-geo-7391"))
+        self.assertEqual(a["coleta-interrompida"]["casos"][0]["onde"], res["interrompida_em"])
+        texto = roda(rotas)
+        self.assertIn("quantidade desconhecida", texto)
+        self.assertNotIn("não havia outros links", texto)
+
+    def test_parada_no_meio_da_amostra(self):
+        rotas = {"/": h(pagina("Início", "BASE/", '<a href="/x">x</a>')), "/robots.txt": ROBOTS,
+                 "/sitemap.xml": sitemap("/", "/p1"), "/p1": h("calma", 429)}
+        _, res = achados(rotas)
+        self.assertTrue(res["interrompida_em"].endswith("/p1"))
+        self.assertIn("só das 1 página(s) lida(s) antes da parada", roda(rotas))
+
+    def test_cobertura_separa_o_que_esta_fora_do_sitemap(self):
+        rotas = {"/": h(pagina("Início", "BASE/")), "/robots.txt": ROBOTS, "/sitemap.xml": sitemap("/a", "/b"),
+                 "/a": h(pagina("A", "BASE/a")), "/b": h(pagina("B", "BASE/b"))}
+        self.assertIn("Páginas lidas: 3 (2 de 2 no sitemap, 1 fora dele).", roda(rotas))
+
     def test_interrupcao_nao_vira_conserto(self):
         velho = {"/": h(pagina("Início", "BASE/")), "/robots.txt": (200, "text/plain", "User-agent: *\nAllow: /", {}),
                  "/sitemap.xml": sitemap("/")}
