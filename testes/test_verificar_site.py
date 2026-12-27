@@ -163,8 +163,27 @@ class Loja(unittest.TestCase):
         self.assertEqual(a["preco-de-variacao"]["nivel"], "nao_verificado")
         self.assertEqual(len(a["preco-de-variacao"]["casos"]), 1)
 
-    def test_preco_errado_continua_erro(self):
-        self.assertIn("preco-fora-da-tela", self.olhar("Blush", "<p>R$ 20,00</p>", "13.0", "10.0"))
+    def test_preco_diferente_pede_conferencia(self):
+        # O script lê o HTML, não a tela: avisa, mas não afirma que o preço está errado.
+        a = self.olhar("Blush", "<p>R$ 20,00</p>", "13.0", "10.0")
+        self.assertEqual(a["preco-fora-da-tela"]["nivel"], "nao_verificado")
+
+    def test_preco_partido_em_pedacos(self):
+        for tela in ("R$ 129,90", "R$ 129 , 90", "R$ <b>129</b><span>,</span><small>90</small>/mês", "R$ <b>129</b><sup>90</sup>"):
+            a = self.olhar("Plano", "<p>%s</p><p>R$ 169,00</p>" % tela, "129.90", "169.00")
+            self.assertFalse({"preco-de-variacao", "preco-fora-da-tela"} & set(a), tela)
+        a = self.olhar("Plano", "<p>R$ <b>1.299</b><span>,</span><small>90</small></p>", "1299.90")
+        self.assertNotIn("preco-fora-da-tela", a)
+
+    def test_preco_nao_junta_planos_diferentes(self):
+        a = self.olhar("Plano", "<p>R$ 129</p><p>90 dias</p><p>R$ 139,90</p>", "139.90", "149.90")
+        self.assertIn("preco-de-variacao", a)
+
+    def test_sitemap_com_subdominio_nao_e_defeito(self):
+        a, _ = achados({"/": h(pagina("Início", "BASE/")), "/robots.txt": ROBOTS, "/sitemap.xml": (
+            200, "application/xml", "<urlset><url><loc>BASE/</loc></url>"
+            "<url><loc>https://app.exemplo.com.br/entrar</loc></url></urlset>", {})})
+        self.assertEqual(a["sitemap-outro-dominio"]["nivel"], "nao_verificado")
 
     def test_nome_da_loja_repetido(self):
         self.assertIn("titulo-nome-repetido", self.olhar("Blush / Minha Loja - Minha Loja", "<p>R$ 10,00</p>", "10"))

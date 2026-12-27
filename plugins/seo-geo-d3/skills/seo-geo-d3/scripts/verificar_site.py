@@ -352,6 +352,12 @@ def ler_html(texto):
     return leitor
 
 
+def precos_unidos(texto):
+    """Junta o preço que o HTML partiu em pedaços: "R$ 129 , 90" e "R$ 129 90" viram "R$ 129,90"."""
+    texto = re.sub(r"(?<=\d)\s*([.,])\s*(?=\d{2,3}(?!\d))", r"\1", texto)
+    return re.sub(r"((?:R\$|US\$|\$|€)\s*\d{1,3}(?:\.?\d{3})*) (\d{2})(?![\d.,])", r"\1,\2", texto)
+
+
 def simplificar(texto):
     """Para comparar a pergunta do JSON-LD com a da tela sem brigar com espaço ou aspas."""
     return re.sub(r"[\W_]+", " ", html.unescape(re.sub(r"<[^>]+>", " ", str(texto)))).strip().lower()
@@ -589,8 +595,9 @@ class Analise:
                         "Use --pagina para incluir endereços específicos.", "", "%d não lidos" % filhos_pulados)
         fora = [u for u in urls if host_base(u) != self.nav.base]
         if fora:
-            self.anotar("sitemap-outro-dominio", "importante", "O sitemap lista endereços de outro domínio",
-                        "Deixe só endereços deste site.", self.sitemap["arquivos"][0],
+            self.anotar("sitemap-outro-dominio", "nao_verificado", "O sitemap lista endereços de outro domínio ou subdomínio",
+                        "O Google aceita isso quando os dois endereços são comprovadamente seus. Confirme no Search Console; "
+                        "se não forem, separe os sitemaps. Veja também se essas páginas (login, cadastro) devem aparecer na busca.", self.sitemap["arquivos"][0],
                         "%d endereço(s), ex.: %s" % (len(fora), fora[0]))
         unicos = list(dict.fromkeys(u for u in urls if u not in set(fora)))
         self.sitemap["urls"] = len(unicos)
@@ -698,8 +705,9 @@ class Analise:
                 break
             self.dizer("Página %d de %d: %s" % (i, len(escolhidas), limpar(url, 100)))
             self.ver_pagina(url, chave(url) in no_sitemap, eh_raiz(url), finais)
-        self.repetidos("titulo", "titulo-repetido", "importante", "Páginas diferentes com o mesmo título",
-                       "Dê a cada página um título próprio, com as palavras que a pessoa usaria para achá-la.")
+        self.repetidos("titulo", "titulo-repetido", "importante", "Páginas diferentes chegam com o mesmo título no HTML",
+                       "Abra duas delas no navegador. Se os títulos já mudarem depois de carregar, entregue esses mesmos títulos no HTML. "
+                       "Se continuarem iguais, dê a cada página um título próprio, com as palavras que a pessoa usaria para achá-la.")
         self.repetidos("descricao", "descricao-repetida", "melhoria", "Páginas diferentes com a mesma descrição",
                        "Escreva uma descrição própria para as páginas mais importantes.")
 
@@ -837,6 +845,8 @@ class Analise:
     def ver_dados_estruturados(self, url, doc, visivel, reg):
         achatado = " %s " % simplificar(visivel)
         encontrados, no_ar, sumidos = [], 0, []
+        # Procuro nas duas formas: juntar pedaços não pode esconder um preço que já estava inteiro.
+        com_precos = visivel + " | " + precos_unidos(visivel)
         for bruto in doc.jsonld:
             try:
                 dado = json.loads(bruto)
@@ -849,9 +859,10 @@ class Analise:
                 encontrados += ts
                 if "Question" in ts and obj.get("name"):
                     if " %s " % simplificar(obj["name"]) not in achatado:
-                        self.anotar("faq-fora-da-tela", "importante",
-                                    "Pergunta nos dados estruturados que não está na tela",
-                                    "Mostre a mesma pergunta na página ou tire-a dos dados. O conteúdo marcado precisa ser visível.",
+                        self.anotar("faq-fora-da-tela", "nao_verificado",
+                                    "Não achei no HTML uma pergunta dos dados estruturados",
+                                    "Abra a página no navegador e procure a pergunta. Se ela não estiver lá, mostre-a ou tire-a dos dados: "
+                                    "o conteúdo marcado precisa ser visível.",
                                     url, obj["name"])
                 if "Offer" in ts and re.match(r"^\d+([.,]\d+)?$", str(obj.get("price", ""))):
                     valor = float(str(obj["price"]).replace(",", "."))
@@ -860,7 +871,7 @@ class Analise:
                     formas |= {f.replace(",", "#").replace(".", ",").replace("#", ".") for f in formas}
                     if valor == int(valor):
                         formas |= {str(int(valor)), "{:,}".format(int(valor)).replace(",", ".")}
-                    if any(re.search(r"(?<![\d.,])%s(?!\d)" % re.escape(f), visivel) for f in formas):
+                    if any(re.search(r"(?<![\d.,])%s(?!\d)" % re.escape(f), com_precos) for f in formas):
                         no_ar += 1
                     elif valor:
                         sumidos.append(str(obj["price"]))
@@ -872,13 +883,14 @@ class Analise:
         # Se algum preço bate, os outros podem ser variações: é dúvida, não defeito.
         for preco in dict.fromkeys(sumidos):
             if no_ar:
-                self.anotar("preco-de-variacao", "nao_verificado", "Um dos preços declarados não aparece na tela",
+                self.anotar("preco-de-variacao", "nao_verificado", "Não achei no HTML um dos preços declarados",
                             "Se o produto tem opções, escolha cada uma no navegador e veja se o preço muda para o declarado. "
                             "Se não tem, confira qual preço está certo.", url, "Preço declarado: %s" % preco)
             else:
-                self.anotar("preco-fora-da-tela", "importante",
-                            "Preço dos dados estruturados não aparece na tela",
-                            "Confira qual está certo e use a mesma fonte para os dois.", url,
+                self.anotar("preco-fora-da-tela", "nao_verificado",
+                            "Não achei no HTML o preço dos dados estruturados",
+                            "Abra a página no navegador e compare plano, período e valor antes de mudar qualquer coisa. "
+                            "Se forem mesmo diferentes, use a mesma fonte para os dois.", url,
                             "Preço declarado: %s" % preco)
         reg["tipos"] = sorted(set(encontrados))
 
