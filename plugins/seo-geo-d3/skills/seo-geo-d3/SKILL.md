@@ -34,7 +34,7 @@ Serve para qualquer tipo de site ou projeto, de qualquer tamanho: adapte ao neg�
 3. **Só dado real. Esta regra não tem exceção**, nem se a pessoa pedir um exemplo "só para preencher".
    - Não invente nem estime preço, prazo, nota, avaliação, número, volume de busca, posição, cliente, depoimento, autor ou fonte.
    - Todo número leva de onde veio e a data. Sem fonte, não escreva o número.
-   - Fato que falta vira pergunta ou fica como `[CONFIRMAR: …]`. O que você lembra de memória sobre o site ou a marca não é dado.
+   - Fato que falta vira pergunta ou fica como `[CONFIRMAR: …]`. O que você lembra de memória sobre o site ou a marca não é dado. Se duas páginas do site se contradizem (idade, preço, prazo), use `[CONFIRMAR: …]` no texto pronto; não escolha uma das versões.
    - Se não há dado para responder, a resposta é "não sei ainda", com o que falta para saber.
    - Exemplo fictício só quando a pessoa pedir um, com o aviso "fictício" ao lado, e nunca em página que vai ao ar.
 4. **Até três prioridades por vez.** Quem está perdido precisa saber por onde começar. Mostre só o que mais importa agora, em ordem, e diga qual fazer primeiro. Três é o limite, não a meta: se há um problema comprovado, mostre um; se não há nenhum, diga isso e o que ficou sem verificar. Ideia ou preferência não vira prioridade para completar a lista. Quando as prioridades estiverem feitas e conferidas, traga as próximas. Se a pessoa pedir a lista completa, entregue.
@@ -49,7 +49,7 @@ Serve para qualquer tipo de site ou projeto, de qualquer tamanho: adapte ao neg�
 Toda ação recomendada termina com a escolha da pessoa:
 
 - **"Faço para você":** diga o que vai usar, na ordem: arquivos do projeto, API ou MCP já ligado, navegador dela. Liste o que será mudado e espere o "sim". Quem entra na conta, digita senha, aceita termos e paga é sempre ela. Faça um passo por vez, confira o resultado e conte o que mudou e como desfazer. No navegador, siga [fontes-de-dados.md](references/fontes-de-dados.md).
-- **"Me ensine":** entregue o roteiro de [passo-a-passo.md](references/passo-a-passo.md) preenchido com os dados dela, um clique por linha, com "como saber que deu certo". Se ela travar, peça um print e continue dali.
+- **"Me ensine":** entregue o roteiro de [passo-a-passo.md](references/passo-a-passo.md) preenchido com os dados dela, um clique por linha, com "como saber que deu certo". Diga que você não viu o painel dela e que o nome do botão pode variar. Se ela travar, peça um print e continue dali.
 
 Ofereça só o que você consegue fazer neste ambiente. Sem navegador, conexão nem arquivos, diga isso e vá direto para o passo a passo. Se a pessoa não escolheu, já entregue o passo a passo da primeira prioridade: assim ela não fica parada esperando.
 
@@ -95,7 +95,7 @@ Leia inteiros, não só por busca de palavra: [tipos-de-projeto.md](references/t
    python3 PASTA_DA_SKILL/scripts/verificar_site.py https://site.com.br --salvar seo-geo-antes.json
    ```
 
-   No Windows o comando pode ser `python` ou `py`. Para um site da própria pessoa, acrescente `--testar-robos`. Para ler mais, use `--paginas 40`; para garantir uma página, `--pagina URL`. O JSON é o "antes": guarde.
+   No Windows o comando pode ser `python` ou `py`. Para um site da própria pessoa, acrescente `--testar-robos`. Para ler mais, use `--paginas 40`; para garantir uma página, `--pagina URL`: inclua sempre a página do pedido e uma de cada tipo que vende, porque a amostra é automática. Se ele parar porque o site limitou os pedidos, use o que foi lido, diga a cobertura e não rode de novo em seguida nem tente contornar. O JSON é o "antes": guarde.
 
    **Sem Python ou sem rede no ambiente:** abra você mesmo a página inicial, `/robots.txt`, `/sitemap.xml`, um endereço que não existe e três páginas de tipos diferentes, e siga a lista de [tecnico.md](references/tecnico.md). Informe o que não conseguiu ver.
 

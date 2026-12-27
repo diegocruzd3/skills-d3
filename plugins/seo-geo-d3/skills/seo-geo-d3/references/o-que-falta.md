@@ -22,7 +22,7 @@ Quem pede ajuda raramente sabe o que está faltando. Não espere a pessoa pergun
 | **Contato e jeito de comprar, reservar ou agendar** | Todo projeto que vende ou atende | Tente completar o caminho | [Passo 6](passo-a-passo.md#6-página-de-produto-ou-serviço) |
 | **Página Sobre** | Todo projeto em que alguém pergunta "é confiável?" | Menu e rodapé | [Passo 7](passo-a-passo.md#7-página-sobre) |
 | **Blog, guias ou central de ajuda** | Veja a regra abaixo | Menu, `/blog`, sitemap | [Passo 8](passo-a-passo.md#8-blog-ou-guias) |
-| **llms.txt** | Opcional, mas desejável. Sem efeito comprovado | `/llms.txt` | [Passo 9](passo-a-passo.md#9-llmstxt) |
+| **llms.txt** | Opcional, mas desejável. Sem efeito comprovado. Não descarte: ofereça escrever, depois das prioridades | `/llms.txt` | [Passo 9](passo-a-passo.md#9-llmstxt) |
 | **Aviso de site fora do ar** | Todo site que vende ou atende | Pergunte | [Passo 10](passo-a-passo.md#10-aviso-de-site-fora-do-ar) |
 
 ## Precisa de blog?

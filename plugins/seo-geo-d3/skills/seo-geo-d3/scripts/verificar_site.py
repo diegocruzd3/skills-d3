@@ -144,20 +144,21 @@ class Resposta:
         return "html" in tipo or (not tipo and b"<html" in self.corpo[:2000].lower())
 
     @property
-    def barrada(self):
-        """Proteção contra robô ou limite de pedidos: não diz nada sobre a página."""
-        if self.status == 429:
+    def desafio(self):
+        if self.cabecalhos.get("cf-mitigated") or self.cabecalhos.get("x-vercel-mitigated"):
             return True
         # Há proteção que responde 200 com uma página curta de desafio no lugar da real.
-        if self.status == 200:
-            return len(self.corpo) < 60000 and bool(re.search(
-                rb"<title>\s*(client challenge|just a moment|attention required|security check|"
-                rb"verifying you are human|um momento)", self.corpo[:20000], re.I))
+        return self.status in (200, 403, 503) and len(self.corpo) < 60000 and bool(re.search(
+            rb"<title>\s*(client challenge|just a moment|attention required|security check|"
+            rb"verifying you are human|um momento)", self.corpo[:20000], re.I))
+
+    @property
+    def barrada(self):
+        """Proteção contra robô ou limite de pedidos: não diz nada sobre a página."""
+        if self.status == 429 or self.desafio:
+            return True
         if self.status not in (401, 403, 503):
             return False
-        c = self.cabecalhos
-        if c.get("cf-mitigated") or c.get("x-vercel-mitigated"):
-            return True
         trecho = self.corpo[:20000].lower()
         return self.status == 403 or any(
             s in trecho for s in (b"captcha", b"challenge-platform", b"just a moment", b"access denied")
@@ -170,6 +171,7 @@ class Navegador:
         self.pausa = pausa
         self.pedidos = 0
         self.memoria = {}
+        self.parou = ""
         self.abridor = urllib.request.build_opener(
             SemRedirecionar, urllib.request.HTTPSHandler(context=ssl.create_default_context())
         )
@@ -179,6 +181,9 @@ class Navegador:
         if guardada in self.memoria:
             return self.memoria[guardada]
         r = Resposta(url)
+        if self.parou:
+            r.erro = "não pedi: a coleta parou (%s)" % self.parou
+            return r
         atual = url
         for _ in range(MAX_REDIRECIONAMENTOS + 1):
             try:
@@ -202,6 +207,11 @@ class Navegador:
             atual = urllib.parse.urljoin(atual, destino)
         else:
             r.erro = "redirecionamentos demais (possível laço)"
+        # O site pediu para parar. Insistir incomoda o dono e só devolve páginas de bloqueio.
+        if r.status == 429:
+            self.parou = "o site limitou os pedidos, HTTP 429"
+        elif r.desafio and agente == AGENTE:
+            self.parou = "o site mostrou uma tela de verificação contra robôs"
         self.memoria[guardada] = r
         return r
 
@@ -473,15 +483,24 @@ class Analise:
         url = self.raiz + "robots.txt"
         r = self.nav.buscar(url)
         texto = ""
+        self.robots_lido = True
         if r.erro or r.barrada:
+            self.robots_lido = False
             self.anotar("robots-nao-lido", "nao_verificado", "Não consegui ler o robots.txt",
                         "Abra o endereço no navegador e confira no Search Console.", url,
                         r.erro or "HTTP %d" % r.status)
         elif r.status >= 500:
+            self.robots_lido = False
             self.anotar("robots-5xx", "critico", "O robots.txt responde com erro do servidor",
                         "Faça o arquivo responder 200. Com erro 5xx, o Google pode parar de rastrear o site.",
                         url, "HTTP %d" % r.status)
+        elif r.status == 200 and r.eh_html and re.search(r"(?im)^\s*user-agent\s*:", r.texto) and "<html" not in r.texto.lower():
+            texto = r.texto
+            self.anotar("robots-tipo", "melhoria", "O robots.txt tem as regras, mas é servido como página HTML",
+                        "Sirva o arquivo com o tipo text/plain.", url,
+                        "content-type: " + r.cabecalhos.get("content-type", ""))
         elif r.status == 200 and r.eh_html:
+            self.robots_lido = False
             self.anotar("robots-html", "importante", "O robots.txt devolve uma página HTML",
                         "Sirva um arquivo de texto de verdade nesse endereço, ou deixe responder 404.",
                         url, "content-type: " + r.cabecalhos.get("content-type", ""))
@@ -493,6 +512,9 @@ class Analise:
                         url, "HTTP %d" % r.status)
         self.grupos, self.sitemaps_declarados = ler_robots(texto)
         for nome, funcao, _ in ROBOS:
+            if not self.robots_lido:
+                self.robos[nome] = None  # sem ler as regras não se sabe; não é o mesmo que permitido
+                continue
             livre = permitido(self.grupos, nome, self.raiz)
             self.robos[nome] = livre
             if livre or funcao != "busca":
@@ -509,8 +531,11 @@ class Analise:
         declarados = bool(candidatos)
         if not candidatos:
             candidatos = [self.raiz + n for n in ("sitemap.xml", "sitemap_index.xml", "wp-sitemap.xml")]
-        vistos, fila, urls, filhos_pulados = set(), list(candidatos), [], 0
+        vistos, fila, urls, filhos_pulados, do_indice = set(), list(candidatos), [], 0, False
         while fila:
+            if self.nav.parou:
+                filhos_pulados = len(fila)
+                break
             url = fila.pop(0)
             if url in vistos:
                 continue
@@ -539,22 +564,28 @@ class Analise:
             fotos = set(html.unescape(x.strip()) for x in re.findall(r"<image:loc>\s*(.*?)\s*</image:loc>", texto, re.S))
             locs = [x for x in locs if x not in fotos]
             if re.search(r"<(\w+:)?sitemapindex\b", texto[:5000]):
+                if not declarados and not do_indice:
+                    fila = []  # achei o índice: os outros palpites de endereço não interessam mais
+                do_indice = True
                 fila.extend(locs)
             else:
                 urls.extend(locs)
-                if not declarados:
+                if not declarados and not do_indice:
                     break
+        self.sitemap["nao_lidos"] = filhos_pulados
         if not self.sitemap["arquivos"]:
+            if self.nav.parou:
+                return
             if not any(k in self.achados for k in ("sitemap-nao-lido", "sitemap-invalido", "sitemap-externo")):
                 self.anotar("sitemap-ausente", "importante", "Não encontrei sitemap",
                             "Crie um sitemap.xml só com as páginas que devem aparecer na busca e indique-o no robots.txt.",
                             self.raiz + "sitemap.xml")
             return
-        if not declarados:
+        if not declarados and self.robots_lido:
             self.anotar("sitemap-fora-do-robots", "melhoria", "O robots.txt não indica o sitemap",
                         "Acrescente a linha Sitemap: %s" % self.sitemap["arquivos"][0], self.raiz + "robots.txt")
         if filhos_pulados:
-            self.anotar("sitemap-parcial", "info", "O site tem muitos sitemaps; li só uma parte",
+            self.anotar("sitemap-parcial", "info", "Li só uma parte dos sitemaps",
                         "Use --pagina para incluir endereços específicos.", "", "%d não lidos" % filhos_pulados)
         fora = [u for u in urls if host_base(u) != self.nav.base]
         if fora:
@@ -618,6 +649,9 @@ class Analise:
         escolhidas = [inicial] + [urllib.parse.urljoin(self.raiz, u) for u in self.args.pagina or []]
         grupos = {}
         for u in self.do_sitemap:
+            # Arquivo solto no sitemap não é página: não gasta vaga da amostra.
+            if re.search(r"\.(md|txt|xml|json|pdf|jpe?g|png|webp|gif|svg|mp4|zip)$", urllib.parse.urlsplit(u).path, re.I):
+                continue
             partes = [x for x in urllib.parse.urlsplit(u).path.split("/") if x]
             grupos.setdefault(partes[0] if len(partes) > 1 else "", []).append(u)
         filas = []
@@ -645,6 +679,9 @@ class Analise:
                 continue
             try:
                 alvo = urllib.parse.urldefrag(urllib.parse.urljoin(base, href))[0]
+                # Rota técnica da Cloudflare (ex.: e-mail protegido): no navegador funciona, lida direto dá 404.
+                if urllib.parse.urlsplit(alvo).path.startswith("/cdn-cgi/"):
+                    continue
                 if alvo.startswith("http") and host_base(alvo) == self.nav.base:
                     vistos.setdefault(chave(alvo), alvo)
             except ValueError:
@@ -657,6 +694,8 @@ class Analise:
         self.links = {}
         finais = {chave(u) for u in escolhidas}
         for i, url in enumerate(escolhidas, 1):
+            if self.nav.parou:
+                break
             self.dizer("Página %d de %d: %s" % (i, len(escolhidas), limpar(url, 100)))
             self.ver_pagina(url, chave(url) in no_sitemap, eh_raiz(url), finais)
         self.repetidos("titulo", "titulo-repetido", "importante", "Páginas diferentes com o mesmo título",
@@ -851,8 +890,11 @@ class Analise:
         amostra = faltam[: self.args.links]
         if amostra:
             self.dizer("Conferindo %d links internos…" % len(amostra))
-        quebrados = sem_resposta = 0
+        quebrados = sem_resposta = tentados = 0
         for alvo, origem in amostra:
+            if self.nav.parou:
+                break
+            tentados += 1
             r = self.nav.buscar(alvo, limite=2048)
             if r.status in (404, 410) and not r.erro:
                 quebrados += 1
@@ -867,17 +909,19 @@ class Analise:
         # Tentar não é conferir: quem lê precisa saber quantos ficaram sem resposta.
         self.links_internos = {
             "encontrados": len(faltam),
-            "conferidos": len(amostra) - sem_resposta,
+            "conferidos": tentados - sem_resposta,
             "quebrados": quebrados,
             "sem_resposta": sem_resposta,
-            "nao_testados": len(faltam) - len(amostra),
+            "nao_testados": len(faltam) - tentados,
         }
 
     def ver_acesso_dos_robos(self):
         self.dizer("Testando a página inicial com a identificação dos robôs…")
         for nome, funcao, _ in ROBOS:
-            if funcao != "busca" or not self.robos[nome]:
+            if funcao != "busca" or self.robos[nome] is False:
                 continue
+            if self.nav.parou:
+                break
             r = self.nav.buscar(self.raiz, agente="Mozilla/5.0 (compatible; %s/1.0)" % nome)
             barrado = bool(r.erro or r.barrada or r.status >= 400)
             self.robos_simulados[nome] = not barrado
@@ -888,18 +932,27 @@ class Analise:
 
     def ver_llms(self):
         r = self.nav.buscar(self.raiz + "llms.txt", limite=65536)
-        existe = r.status == 200 and not r.eh_html and not r.erro
-        self.anotar("llms", "info", "llms.txt: " + ("existe" if existe else "não existe"),
+        if r.erro or r.barrada or r.status >= 500:
+            situacao = "não consegui verificar"
+        else:
+            situacao = "existe" if r.status == 200 and not r.eh_html else "não existe"
+        self.anotar("llms", "info", "llms.txt: " + situacao,
                     "O Google diz que ignora esse arquivo. Não encontramos prova de que ele traga citações; é opcional, mas barato e útil para reunir os fatos do site.",
                     self.raiz + "llms.txt")
 
     def resultado(self):
+        if self.nav.parou:
+            self.anotar("coleta-interrompida", "nao_verificado", "Parei a leitura antes do fim",
+                        "O resultado cobre só o que foi lido até aqui. Não rode de novo em seguida: espere algumas horas, "
+                        "use menos páginas ou peça ao dono do site. Isto não prova que o Google recebe o mesmo bloqueio.",
+                        self.raiz, self.nav.parou)
         achados = sorted(self.achados.values(), key=lambda a: (NIVEIS.index(a["nivel"]), -len(a["casos"])))
         return {
             "versao": VERSAO,
             "data": datetime.datetime.now().astimezone().isoformat(timespec="minutes"),
             "site": self.raiz,
             "pedidos": self.nav.pedidos,
+            "interrompida": self.nav.parou,
             "sitemap": self.sitemap,
             "links_internos": self.links_internos,
             "robos": self.robos,
@@ -923,8 +976,15 @@ def relatorio(res, max_casos=5):
     lidas = [p for p in res["paginas"] if not p.get("nao_lida")]
     s = ["# Verificação técnica: %s" % res["site"], ""]
     total = res["sitemap"]["urls"]
+    if not total:
+        cobertura = " (sem sitemap lido)"
+    elif res["sitemap"].get("nao_lidos"):
+        cobertura = " de pelo menos %d (li só parte dos sitemaps)" % total
+    else:
+        cobertura = " de %d no sitemap" % total
+    cobertura += ". Pedidos ao site: %d" % res["pedidos"]
     s.append("Data: %s. Páginas lidas: %d%s. %s" % (
-        res["data"], len(lidas), " de %d no sitemap" % total if total else " (sem sitemap)",
+        res["data"], len(lidas), cobertura,
         frase_dos_links(res["links_internos"])))
     s.append("")
     conta = {n: sum(a["nivel"] == n for a in res["achados"]) for n in NIVEIS}
@@ -949,13 +1009,13 @@ def relatorio(res, max_casos=5):
           "| Robô | Para que serve | Permissão |" + (" Resposta ao nome do robô |" if simulados else ""),
           "| --- | --- | --- |" + (" --- |" if simulados else "")]
     for nome, funcao, uso in ROBOS:
-        livre = res["robos"].get(nome, True)
-        linha = "| %s | %s | %s |" % (nome, uso, "permitido" if livre else
+        livre = res["robos"].get(nome)
+        linha = "| %s | %s | %s |" % (nome, uso, "não sei" if livre is None else "permitido" if livre else
                 "bloqueado" + (" (escolha sua; não é erro)" if funcao == "treino" else ""))
         if simulados:
             linha += " %s |" % {True: "abriu", False: "barrado"}.get(simulados.get(nome), "não testado")
         s.append(linha)
-    s += ["", "Isto mostra permissão, não visita. Só o Search Console e os registros do servidor confirmam que o robô "
+    s += ["", "Isto mostra permissão para a página inicial, não visita. Só o Search Console e os registros do servidor confirmam que o robô "
           "verdadeiro leu a página, e nada aqui indica posição ou citação em IA."]
     if simulados:
         s.append("A última coluna é um teste que só imita o nome do robô.")
@@ -977,7 +1037,9 @@ def comparar(antes, depois):
     de_pagina = {p["url"] for p in antes["paginas"]}
     # Só é "resolvido" o que foi relido agora; o resto fica sem resposta.
     sumiu = [k for k in a if k not in d]
-    sem_releitura = [k for k in sumiu if k[1] in de_pagina and k[1] not in lidas]
+    # Coleta interrompida não releu robots, sitemap e afins: o sumiço não prova conserto.
+    parou = depois.get("interrompida")
+    sem_releitura = [k for k in sumiu if k[1] not in lidas and (parou or k[1] in de_pagina)]
     resolvidos = [k for k in sumiu if k not in sem_releitura]
     s = ["# Antes e depois: %s" % depois["site"], "", "De %s para %s." % (antes["data"], depois["data"]), ""]
     for titulo, lista, fonte in (("Resolvido", resolvidos, a), ("Continua", [k for k in a if k in d], d),

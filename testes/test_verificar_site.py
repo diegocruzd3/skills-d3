@@ -87,6 +87,70 @@ class SiteCerto(unittest.TestCase):
         self.assertEqual(len(res["paginas"]), 2)
 
 
+class Coleta(unittest.TestCase):
+    def test_para_no_limite_do_servidor(self):
+        paginas = ["/p%d" % i for i in range(1, 9)]
+        rotas = {"/": h(pagina("Início", "BASE/", '<a href="/x">x</a>')), "/robots.txt": ROBOTS,
+                 "/sitemap.xml": sitemap("/", *paginas), "*": h("calma", 429)}
+        # A página inexistente é pedida antes das outras: deixa esse teste passar.
+        rotas["/pagina-que-nao-existe-teste-seo-geo-7391"] = h("nada", 404)
+        a, res = achados(rotas)
+        self.assertIn("coleta-interrompida", a)
+        self.assertIn("429", res["interrompida"])
+        self.assertEqual([p["status"] for p in res["paginas"]], [200, 429])
+        self.assertEqual(res["links_internos"]["conferidos"], 0)
+        self.assertIn("não consegui verificar", a["llms"]["titulo"])
+        self.assertEqual(res["pedidos"], 6)  # inicial (2), robots, sitemap, 404 e a que deu 429: nada depois
+
+    def test_interrupcao_nao_vira_conserto(self):
+        velho = {"/": h(pagina("Início", "BASE/")), "/robots.txt": (200, "text/plain", "User-agent: *\nAllow: /", {}),
+                 "/sitemap.xml": sitemap("/")}
+        antes = json.loads(roda(velho, "--json"))
+        self.assertIn("sitemap-fora-do-robots", [x["id"] for x in antes["achados"]])
+        novo = {"/": h(pagina("Início", "BASE/")), "*": h("calma", 429)}
+        s, base = sobe(novo)
+        with tempfile.TemporaryDirectory() as d:
+            arq = os.path.join(d, "a.json")
+            texto = json.dumps(antes).replace(antes["site"].rstrip("/"), base)
+            with open(arq, "w", encoding="utf-8") as f:
+                f.write(texto)
+            r = subprocess.run([sys.executable, SCRIPT, base, "--pausa", "0", "--comparar", arq],
+                               capture_output=True, text=True, encoding="utf-8")
+        s.shutdown()
+        s.server_close()
+        self.assertIn("Resolvido (0)", r.stdout, r.stderr)
+
+    def test_robots_nao_lido_nao_e_permissao(self):
+        rotas = {"/": h(pagina("Início", "BASE/")), "/robots.txt": h("<html><body>portal</body></html>"),
+                 "/sitemap.xml": sitemap("/")}
+        a, res = achados(rotas)
+        self.assertIsNone(res["robos"]["Googlebot"])
+        self.assertIn("robots-html", a)
+        self.assertNotIn("sitemap-fora-do-robots", a)
+        self.assertIn("não sei", roda(rotas))
+
+    def test_regras_servidas_como_html_sao_lidas(self):
+        a, res = achados({"/": h(pagina("Início", "BASE/")), "/sitemap.xml": sitemap("/"),
+                          "/robots.txt": h("User-agent: GPTBot\nDisallow: /\nSitemap: BASE/sitemap.xml")})
+        self.assertFalse(res["robos"]["GPTBot"])
+        self.assertTrue(res["robos"]["Googlebot"])
+        self.assertIn("robots-tipo", a)
+
+    def test_indice_sem_robots_le_todos_os_filhos(self):
+        indice = (200, "application/xml", '<sitemapindex>' + "".join(
+            "<sitemap><loc>BASE/s%d.xml</loc></sitemap>" % i for i in (1, 2)) + "</sitemapindex>", {})
+        _, res = achados({"/": h(pagina("Início", "BASE/")), "/sitemap.xml": indice,
+                          "/s1.xml": sitemap("/", "/a"), "/s2.xml": sitemap("/b", "/agents.md"),
+                          "/a": h(pagina("A", "BASE/a")), "/b": h(pagina("B", "BASE/b"))})
+        self.assertEqual(res["sitemap"]["urls"], 4)
+        self.assertEqual(sorted("/" + p["url"].split("/", 3)[-1] for p in res["paginas"]), ["/", "/a", "/b"])
+
+    def test_email_protegido_nao_e_link_quebrado(self):
+        a, _ = achados({"/": h(pagina("Início", "BASE/", '<a href="/cdn-cgi/l/email-protection#ab">e</a>')),
+                        "/robots.txt": ROBOTS, "/sitemap.xml": sitemap("/")})
+        self.assertNotIn("link-quebrado", a)
+
+
 class Loja(unittest.TestCase):
     def olhar(self, titulo, tela, *precos):
         ld = '<script type="application/ld+json">{"@type":"Product","offers":[%s]}</script>' % ",".join(
@@ -126,7 +190,7 @@ class LinksERobos(unittest.TestCase):
     def test_relatorio_separa_permissao_de_visita(self):
         sem = roda(self.rotas)
         com = roda(self.rotas, "--testar-robos")
-        self.assertIn("permissão, não visita", sem)
+        self.assertIn("permissão para a página inicial, não visita", sem)
         self.assertNotIn("Resposta ao nome do robô", sem)
         self.assertIn("Resposta ao nome do robô", com)
         self.assertNotIn("liberado", com)

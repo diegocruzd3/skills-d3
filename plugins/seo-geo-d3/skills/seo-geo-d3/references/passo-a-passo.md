@@ -18,7 +18,7 @@ Para quando a pessoa vai fazer sozinha, e também como roteiro quando você faz 
 O painel gratuito do Google que mostra em que buscas o site aparece.
 
 1. Abra https://search.google.com/search-console/welcome com a conta Google da empresa.
-2. Escolha **Propriedade de site** (*Website property*), se a tela perguntar, e depois:
+2. Escolha **Propriedade do site**, se a tela perguntar, e depois:
    - **Domínio**, se ela consegue mexer no DNS (o cadastro técnico do domínio, em geral na empresa onde ele foi comprado). Cobre tudo: com e sem www, http e https. Digite só `dominio.com.br`.
    - **Prefixo do URL**, se não consegue. Digite o endereço completo, com `https://` e a barra final.
 3. Prove que o site é dela:
@@ -64,7 +64,7 @@ Só entra página que abre, pode ser indexada e é o endereço oficial. Coloque 
 
 **Deu certo quando** a situação mostra **Sucesso** ou **Processado**. Enviar é um aviso, não garante que tudo seja indexado. Se der erro de leitura, abra o endereço do sitemap numa janela anônima.
 
-**Página nova ou muito alterada:** cole o endereço dela na barra do topo (Inspeção de URL), clique em **Testar URL publicada** e depois em **Solicitar indexação**. Há limite por dia; para muitas páginas, basta o sitemap.
+**Página nova ou muito alterada:** cole o endereço dela na barra do topo (Inspeção de URL), clique em **Testar o URL publicado** e depois em **Solicitar indexação**. Há limite por dia; para muitas páginas, basta o sitemap.
 
 Fontes: https://support.google.com/webmasters/answer/7451001, https://support.google.com/webmasters/answer/9012289, https://help.shopify.com/en/manual/promoting-marketing/seo/find-site-map e https://make.wordpress.org/core/2020/07/22/new-xml-sitemaps-functionality-in-wordpress-5-5/
 
@@ -85,7 +85,7 @@ Fonte: https://blogs.bing.com/webmaster/september-2019/Import-sites-from-Search-
 
 Exemplo com o Google Analytics. Outra ferramenta serve, se a pessoa já usa.
 
-1. Em https://analytics.google.com, clique em **Começar a medir** ou, em **Administrador**, em **Criar > Conta**.
+1. Em https://analytics.google.com, clique em **Começar a usar** ou, em **Administrador**, em **Criar > Conta**.
 2. Crie a propriedade com nome, fuso e moeda.
 3. Em **Fluxos de dados**, adicione um fluxo da **Web** com o endereço do site.
 4. Copie o código de medição, que começa com `G-`.
@@ -103,7 +103,7 @@ Fonte: https://support.google.com/analytics/answer/14183469
 A ficha que aparece no Google Maps. É gratuita.
 
 1. Pesquise o nome e a cidade no Google Maps. Se a ficha já existe, clique em **Reivindicar esta empresa** e em **Gerenciar agora**.
-2. Se não existe, abra https://business.google.com/add e adicione a empresa.
+2. Se não existe, abra https://business.google.com/add e clique em **Inclua sua empresa no Google**.
 3. Preencha nome, categoria, endereço ou área atendida, telefone, horário e site, iguais aos do site.
    Se vocês vão até o cliente e ele não vai até vocês, não mostre o endereço: informe só a área de cobertura. Use o nome verdadeiro da empresa, sem palavras de busca acrescentadas.
 4. Escolha a forma de verificação que aparecer e siga a tela.
