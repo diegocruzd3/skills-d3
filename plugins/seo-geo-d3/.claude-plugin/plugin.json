@@ -1,0 +1,14 @@
+{
+  "name": "seo-geo-d3",
+  "displayName": "SEO GEO D3",
+  "version": "1.0.0",
+  "description": "SEO e GEO com prova: diagnóstico, o que falta no site, passo a passo, correção, escrita, teste nas IAs e antes e depois. Em português.",
+  "author": {
+    "name": "Diego Cruz",
+    "url": "https://x.com/DiegoCruzD3"
+  },
+  "homepage": "https://github.com/diegocruzd3/skills-d3",
+  "repository": "https://github.com/diegocruzd3/skills-d3",
+  "license": "MIT",
+  "keywords": ["seo", "geo", "aeo", "search-console", "pt-br"]
+}

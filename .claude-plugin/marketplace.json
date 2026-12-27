@@ -1,0 +1,15 @@
+{
+  "name": "diegocruzd3",
+  "owner": {
+    "name": "Diego Cruz, Agência D3",
+    "url": "https://github.com/diegocruzd3"
+  },
+  "description": "Skills do Método D3, da Agência D3.",
+  "plugins": [
+    {
+      "name": "seo-geo-d3",
+      "source": "./plugins/seo-geo-d3",
+      "description": "SEO e GEO com prova: diagnóstico, o que falta no site, passo a passo, correção, escrita, teste nas IAs e antes e depois. Em português."
+    }
+  ]
+}
